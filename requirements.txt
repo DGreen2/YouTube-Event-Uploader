@@ -1,0 +1,8 @@
+google-api-python-client
+google_auth_oauthlib
+oauth2client
+Pyforms-Lite
+urllib3==1.26.15
+truststore
+setuptools<81
+Pillow>=10.2,<12
