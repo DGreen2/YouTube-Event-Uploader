@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="style.css">
+<title>YouTube Event Uploader</title>
+</head>
+<body>
+<nav><a href="./">Home</a><a href="privacy.html">Privacy Policy</a><a href="terms.html">Terms of Service</a><a href="https://github.com/DGreen2/YouTube-Event-Uploader">GitHub</a></nav>
+
+<h1>YouTube Event Uploader</h1>
+<p>A simple desktop app for uploading event videos and thumbnails to YouTube. It was built for FRC and FTC events, but it works for any event: pick a video, pick a thumbnail, and it uploads them with a title, description, tags and category you control.</p>
+
+<h2>Features</h2>
+<ul>
+<li>Choose a recording and a thumbnail from your event folder; the matching thumbnail is selected automatically.</li>
+<li>Titles are built for you (<code>Event Name - Qualification Match 5</code>) or typed by hand with the Custom type.</li>
+<li>Editable description, tags, category and privacy setting.</li>
+<li>Video and thumbnail previews before you upload.</li>
+<li>An upload queue, plus a live status dashboard in your web browser (current upload, progress, history, waiting videos, alerts).</li>
+<li>Finished videos and their images are moved to an "uploaded" folder.</li>
+</ul>
+
+<h2>How it works</h2>
+<ol>
+<li><b>Event Values</b> tab: set the video/thumbnail folder, the folder finished videos move to, production team, website link, event name and code, playlist ID, privacy, category, tags and description.</li>
+<li><b>Video Info</b> tab: choose the video type and match number. The YouTube title is shown above the file lists.</li>
+<li>Select one video and one thumbnail, then press <b>Submit</b>.</li>
+<li><b>Status Output</b> tab: see what is happening and cancel queued uploads.</li>
+</ol>
+<p>Thumbnails in JPG, PNG or GIF go up as they are. Other formats, or files over YouTube's 2&nbsp;MB limit, are converted to JPEG first.</p>
+
+<h2>Setup</h2>
+<ol>
+<li>Install Python, then run <code>setup_uploader.bat</code> (creates a virtual environment and installs the packages).</li>
+<li>Sign in to Google once with <code>sign_in.py</code>. The app asks permission to upload and manage videos on your YouTube channel.</li>
+<li>Start the app with <code>Start Uploader.bat</code>. The dashboard opens at <code>http://localhost:8765</code>.</li>
+</ol>
+<p>Your settings and Google sign-in are stored only on your own computer, in the <code>.ytuploader</code> folder of your user profile. See the <a href="privacy.html">Privacy Policy</a>.</p>
+
+<h2>Source code and license</h2>
+<p>The project is open source under the GNU GPL v3: <a href="https://github.com/DGreen2/YouTube-Event-Uploader">github.com/DGreen2/YouTube-Event-Uploader</a>. Questions and bug reports go in the <a href="https://github.com/DGreen2/YouTube-Event-Uploader/issues">issue tracker</a>.</p>
+
+<footer>This app uses the YouTube API Services. By using it you also agree to the <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>. It is not affiliated with or endorsed by YouTube, Google or FIRST.</footer>
+</body>
+</html>
