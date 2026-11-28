@@ -55,10 +55,15 @@ def sign_in():
         def log_message(self, *args):
             pass
 
+    class OwnPortServer(HTTPServer):
+        # On Windows, address reuse lets a second copy bind a port another copy (e.g. a sign-in window left open)
+        # already listens on, and that copy then receives Google's redirect. Never share the port.
+        allow_reuse_address = False
+
     try:
-        server = HTTPServer(("localhost", 8081), Handler)
+        server = OwnPortServer(("localhost", 8081), Handler)
     except OSError:
-        server = HTTPServer(("localhost", 0), Handler)
+        server = OwnPortServer(("localhost", 0), Handler)
     redirect = f"http://localhost:{server.server_address[1]}/"
 
     flow.redirect_uri = redirect

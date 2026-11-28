@@ -37,7 +37,9 @@ RETRIABLE_EXCEPTIONS = (
 
 RETRIABLE_STATUS_CODES = [500, 502, 504]
 
-YOUTUBE_UPLOAD_SCOPE = "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/youtube.force-ssl"
+# Keep this in sync with the scopes listed on the Google Cloud consent screen (Data Access).
+# youtube.upload: upload videos + set thumbnails. youtube: add to a playlist and read the channel name.
+YOUTUBE_UPLOAD_SCOPE = "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube"
 
 PREFIXES = (
     consts.app_folder,
