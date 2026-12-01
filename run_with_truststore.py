@@ -25,7 +25,7 @@ def _new_account(self):
         sign_in.sign_in()
     except Exception as error:
         print(f"Sign-in failed: {error}")
-        QtWidgets.QMessageBox.warning(None, "YouTube Uploader", f"Google sign-in did not complete:\n{error}")
+        QtWidgets.QMessageBox.warning(None, "DJGreen Event Uploader", f"Google sign-in did not complete:\n{error}")
         return  # stay on the selector so it can be retried
     QtCore.QCoreApplication.instance().quit()
 

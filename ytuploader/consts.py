@@ -52,7 +52,7 @@ NUMBERED_TYPES = ("Qualification Match", "Playoff Match")  # the only types that
 # Extra Stuff
 abbrv = "yt"
 short_name = "ytuploader"
-long_name = "YouTube Uploader"
+long_name = "DJGreen Event Uploader"
 uploads_enabled = True  # the Queue menu's "Uploads Enabled" check mark
 youtube = None
 sizes = ("bytes", "KB", "MB", "GB", "TB")

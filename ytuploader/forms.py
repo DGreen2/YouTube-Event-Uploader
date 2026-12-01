@@ -190,7 +190,7 @@ class FRC_Uploader(BaseWidget):
     """
 
     def __init__(self):
-        super(FRC_Uploader, self).__init__(f"YouTube Uploader - {consts.__version__}")
+        super(FRC_Uploader, self).__init__(f"DJGreen Event Uploader - {consts.__version__}")
 
         # Redirct print output
         sys.stdout = EmittingStream(textWritten=self.write_print)
@@ -489,7 +489,7 @@ class FRC_Uploader(BaseWidget):
         if folder and os.path.isdir(folder):
             os.startfile(folder)
         else:
-            self.message("Set the Video / Thumbnail Folder on the Event Values tab first.", title="YouTube Uploader")
+            self.message("Set the Video / Thumbnail Folder on the Event Values tab first.", title="DJGreen Event Uploader")
 
     def __video_selected(self):
         """When a video is picked, select the thumbnail that goes with it (if there is one; otherwise leave the
@@ -544,23 +544,23 @@ class FRC_Uploader(BaseWidget):
         video = self._videos.selected_name()
         thumb = self._thumbs.selected_name()
         if not self._ename.value.strip():
-            self.message("Please enter the event name first.", title="YouTube Uploader")
+            self.message("Please enter the event name first.", title="DJGreen Event Uploader")
             return
         if self._vtype.value == consts.CUSTOM_TYPE and self.__current_title().strip(" -") in ("", self._ename.value.strip()):
-            self.message("Finish typing the YouTube title first (it is still just the event name).", title="YouTube Uploader")
+            self.message("Finish typing the YouTube title first (it is still just the event name).", title="DJGreen Event Uploader")
             return
         if not where or not os.path.isdir(where):
-            self.message("Set the Video / Thumbnail Folder on the Event Values tab first.", title="YouTube Uploader")
+            self.message("Set the Video / Thumbnail Folder on the Event Values tab first.", title="DJGreen Event Uploader")
             return
         if not video:
-            self.message("Select a video from the Videos list first.", title="YouTube Uploader")
+            self.message("Select a video from the Videos list first.", title="DJGreen Event Uploader")
             return
         video_path = os.path.join(where, video)
         if any(o.video == video_path for o in self._queueref):
-            self.message(f"{video} is already in the upload queue.", title="YouTube Uploader")
+            self.message(f"{video} is already in the upload queue.", title="DJGreen Event Uploader")
             return
         if not thumb:
-            if self.question("No thumbnail is selected.\nUpload the video without a thumbnail?", title="YouTube Uploader") != "yes":
+            if self.question("No thumbnail is selected.\nUpload the video without a thumbnail?", title="DJGreen Event Uploader") != "yes":
                 return
 
         options = Namespace()
@@ -767,7 +767,7 @@ class FRC_Uploader(BaseWidget):
         )
         resp = self.question(
             f"You are currently logged into {channel_name}\nWould you like to log out?",
-            title="YouTube Uploader",
+            title="DJGreen Event Uploader",
         )
         if resp == "yes":
             shutil.copyfile(

@@ -1,7 +1,7 @@
 @echo off
-rem One-time setup for the YouTube Uploader on a PC. Run from this folder.
+rem One-time setup for the DJGreen Event Uploader on a PC. Run from this folder.
 cd /d "%~dp0"
-echo === YouTube Uploader setup ===
+echo === DJGreen Event Uploader setup ===
 
 rem Python 3.12 is what this was tested with; fall back to whatever "python" is.
 set "PY=py -3.12"

@@ -1,4 +1,4 @@
-# YouTube Uploader (simple video + thumbnail uploader)
+# DJGreen Event Uploader (simple video + thumbnail uploader)
 
 A simple video + thumbnail uploader for FRC and FTC events. Licensed under the GPL (see LICENSE.md).
 

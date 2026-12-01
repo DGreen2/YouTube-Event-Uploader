@@ -1,5 +1,5 @@
 """
-Dashboard for the YouTube Uploader  ->  http://localhost:8765 (or the next free port)
+Dashboard for the DJGreen Event Uploader  ->  http://localhost:8765 (or the next free port)
 
 Started by run_with_truststore.py. It reads the text the uploader prints (which also goes to the GUI's Status Output)
 to show the current upload and a history, and looks at the recordings folder for the clips that are waiting.
@@ -390,7 +390,7 @@ th{position:relative}.rs{table-layout:fixed}.rs th,.rs td{overflow:hidden;text-o
 a{color:var(--busy)}pre{margin:0;max-height:260px;overflow:auto;font:12px/1.4 Consolas,monospace;white-space:pre-wrap}
 .counts{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center}.counts b{display:block;font-size:22px}
 </style></head><body><main>
-<header><div><h1>YouTube Uploader</h1><div class="small mute" id="sub"></div></div><div class="small mute" id="upd"></div></header>
+<header><div><h1>DJGreen Event Uploader</h1><div class="small mute" id="sub"></div></div><div class="small mute" id="upd"></div></header>
 <div id="alerts"></div>
 <div class="grid">
  <div class="card" style="grid-column:span 2"><h2>Uploading now</h2><div id="cur"><div id="curtext"></div><img id="curthumb" alt="thumbnail" style="display:none;margin-top:8px;max-width:240px;max-height:135px;border:1px solid var(--line);border-radius:6px"></div></div>

@@ -1,6 +1,6 @@
 @echo off
 cd /d "%~dp0"
-title YouTube Uploader - Google sign-in
+title DJGreen Event Uploader - Google sign-in
 if not exist ".venv\Scripts\python.exe" (
     echo The .venv folder was not found. Run setup_uploader.bat first.
     pause

@@ -1,4 +1,4 @@
-"""Google sign-in for the YouTube Uploader.
+"""Google sign-in for the DJGreen Event Uploader.
 
 The uploader's built-in sign-in aborts if anything other than the final Google redirect reaches its
 local listener. This waits for the real callback (matching state, with a code), ignoring stray requests,
