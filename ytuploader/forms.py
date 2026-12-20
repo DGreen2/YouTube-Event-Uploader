@@ -24,6 +24,7 @@ from .preview import ControlPreview, PREVIEW_HEIGHT
 from pyforms_lite.gui.controls.ControlBase import ControlBase
 
 REFRESH_MS = 2000  # how often the file lists look for new/changed files
+WINDOW_MIN_HEIGHT = 650  # the window opens half as tall as the screen, but at least this tall
 STILL_WRITING_SECONDS = 10  # a video changed this recently is probably still being recorded
 
 
@@ -335,6 +336,12 @@ class FRC_Uploader(BaseWidget):
         self._thumbs_hide = self._thumbs.hide_date
 
         self._filecols = ControlFileColumns(self._videos, self._thumbs)
+        # Extra window height goes to the file boxes only: the event name / type / title rows stay one line high
+        for control in (self._ename, self._vtype, self._mnum, self._title):
+            policy = control.form.sizePolicy()
+            policy.setVerticalPolicy(QtWidgets.QSizePolicy.Fixed)
+            control.form.setSizePolicy(policy)
+        self._filecols.form.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Expanding)
         self._videos.on_delete = self.__delete_file
         self._thumbs.on_delete = self.__delete_file
 
@@ -450,10 +457,27 @@ class FRC_Uploader(BaseWidget):
         threading.Thread(target=self.__probe_worker, daemon=True).start()
         threading.Thread(target=self.__worker, daemon=True).start()
         QtCore.QTimer.singleShot(0, self.__setup_uploads_menu_item)
+        QtCore.QTimer.singleShot(0, self.__fit_window)
         self._timer = QtCore.QTimer(self)
         self._timer.timeout.connect(self.__refresh_lists)
         self._timer.start(REFRESH_MS)
         self.__refresh_lists(force=True)
+
+    # --------------------------------------------------------------- window
+    def __fit_window(self):
+        """Open half as tall as the screen (never under 650 pixels) so big, dense screens get more file rows."""
+        window = self.window()
+        if window is self or window.isMaximized() or window.isFullScreen():
+            return
+        screen = window.screen() or QtWidgets.QApplication.primaryScreen()
+        if screen is None:
+            return
+        full, free = screen.geometry(), screen.availableGeometry()
+        height = min(max(WINDOW_MIN_HEIGHT, full.height() // 2), free.height())
+        if height != window.height():
+            window.resize(window.width(), height)
+        if window.y() + window.frameGeometry().height() > free.bottom():  # keep the bottom edge on the screen
+            window.move(window.x(), max(free.top(), free.bottom() - window.frameGeometry().height()))
 
     # ---------------------------------------------------------------- title
     def __ename_top_changed(self, text):
