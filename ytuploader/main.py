@@ -10,7 +10,19 @@ from .forms import FRC_Uploader, YouTubeSelector
 from .youtube import get_youtube_service
 
 
+def set_taskbar_identity():
+    """Without this Windows files the window under python.exe and shows the Python icon on the taskbar."""
+    if sys.platform == "win32":
+        try:
+            import ctypes
+
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(consts.APP_ID)
+        except Exception:
+            pass
+
+
 def main():
+    set_taskbar_identity()
     try:
         if os.path.isfile(consts.youtube_oauth_file) or not len(
             os.listdir(consts.yt_accounts_folder)

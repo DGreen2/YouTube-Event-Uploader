@@ -20,10 +20,17 @@ from pyforms_lite.controls import ControlText, ControlDir
 from pyforms_lite.controls import ControlTextArea, ControlList
 from pyforms_lite.controls import ControlCombo
 from pyforms_lite.controls import ControlButton, ControlCheckBox
-from .preview import ControlPreview
+from .preview import ControlPreview, PREVIEW_HEIGHT
+from pyforms_lite.gui.controls.ControlBase import ControlBase
 
 REFRESH_MS = 2000  # how often the file lists look for new/changed files
 STILL_WRITING_SECONDS = 10  # a video changed this recently is probably still being recorded
+
+
+def apply_icon():
+    """Use assets/icon.ico for every window of this program (title bar and taskbar)."""
+    if os.path.isfile(consts.icon_file):
+        QtWidgets.QApplication.setWindowIcon(QtGui.QIcon(consts.icon_file))
 
 
 class EmittingStream(QtCore.QObject):
@@ -96,13 +103,21 @@ class FileList:
         )
         self.control.horizontal_headers = headers
         self.control.readonly = True
-        self.hide_date = ControlCheckBox("Hide date")
-        self.show_preview = ControlCheckBox(preview_label)  # previews always start switched off
+        self.hide_date = ControlCheckBox("Hide date", default=True)  # dates start hidden (time only)
+        self.show_preview = ControlCheckBox(preview_label, default=True)  # previews start switched on
         self.preview = ControlPreview(video=show_length)
-        self.preview.hide()
+        self.preview_height = PREVIEW_HEIGHT  # where the divider above the preview sits (until the user drags it)
+        self.user_sized = False
+        self.splitter = None  # vertical divider between the list and its preview (made by FileColumns)
         self.rebuilding = False  # True while the table is being redrawn (selection changes are then not real ones)
         self.signature = None
         self.table = self.control.tableWidget
+        self.on_delete = None  # set by the window: called with this FileList to delete the selected file
+        self.table.setContextMenuPolicy(QtCore.Qt.CustomContextMenu)
+        self.table.customContextMenuRequested.connect(self._context_menu)
+        self._delete_shortcut = QtWidgets.QShortcut(QtGui.QKeySequence(QtCore.Qt.Key_Delete), self.table)
+        self._delete_shortcut.setContext(QtCore.Qt.WidgetShortcut)
+        self._delete_shortcut.activated.connect(self._delete_key)
         self.table.setSelectionMode(QtWidgets.QAbstractItemView.SingleSelection)
         self.table.verticalHeader().setVisible(False)
         self.table.setWordWrap(False)
@@ -182,6 +197,85 @@ class FileList:
         self.table.clearSelection()
         self.table.setCurrentCell(-1, -1)
 
+    # ---- delete (right-click menu / Delete key); the window supplies on_delete
+    def _context_menu(self, pos):
+        row = self.table.rowAt(pos.y())
+        if row < 0:
+            return
+        self.table.selectRow(row)
+        menu = QtWidgets.QMenu(self.table)
+        action = menu.addAction("Delete file...")
+        if menu.exec_(self.table.viewport().mapToGlobal(pos)) is action and self.on_delete:
+            self.on_delete(self)
+
+    def _delete_key(self):
+        if self.on_delete:
+            self.on_delete(self)
+
+    # ---- the draggable divider between the list and its preview
+    def set_splitter(self, splitter):
+        self.splitter = splitter
+        splitter.splitterMoved.connect(self._divider_moved)
+        self._split_watcher = ResizeWatcher(self.apply_preview_height)
+        splitter.installEventFilter(self._split_watcher)
+
+    def _divider_moved(self, *_):
+        sizes = self.splitter.sizes()
+        if sizes[1] > 0:
+            self.user_sized = True
+            self.preview_height = sizes[1]  # remembered while the program runs
+
+    def apply_preview_height(self):
+        """Keep the preview at its height (default or where the user dragged the divider); the list gets the rest."""
+        vs = self.splitter
+        if vs is None or self.preview.form.isHidden():
+            return
+        total = vs.height()
+        if total < 200:
+            return
+        handle = vs.handleWidth()
+        height = max(90, min(self.preview_height, total - 90 - handle))
+        vs.setSizes([total - height - handle, height])
+
+
+class ControlFileColumns(ControlBase):
+    """The two file boxes side by side. A divider between them can be dragged left/right, and in each box a divider
+    between the list and its preview can be dragged up/down (so the video preview can be made big enough to read)."""
+
+    def __init__(self, left, right):
+        self.columns = (left, right)
+        super().__init__("")
+
+    def init_form(self):
+        self._form = QtWidgets.QSplitter(QtCore.Qt.Horizontal)
+        self._form.setChildrenCollapsible(False)
+        self._form.setHandleWidth(8)
+        for flist in self.columns:
+            self._form.addWidget(self._column(flist))
+        self._form.setSizes([1, 1])
+        super().init_form()
+
+    @staticmethod
+    def _column(flist):
+        column = QtWidgets.QWidget()
+        layout = QtWidgets.QVBoxLayout(column)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(2)
+        divider = QtWidgets.QSplitter(QtCore.Qt.Vertical)
+        divider.setChildrenCollapsible(False)
+        divider.setHandleWidth(8)
+        divider.addWidget(flist.control.form)
+        divider.addWidget(flist.preview.form)
+        divider.setStretchFactor(0, 1)
+        divider.setStretchFactor(1, 0)
+        flist.set_splitter(divider)
+        layout.addWidget(divider, 1)
+        row = QtWidgets.QHBoxLayout()
+        row.addWidget(flist.show_preview.form)
+        row.addWidget(flist.hide_date.form)
+        layout.addLayout(row)
+        return column
+
 
 class FRC_Uploader(BaseWidget):
     """
@@ -191,6 +285,7 @@ class FRC_Uploader(BaseWidget):
 
     def __init__(self):
         super(FRC_Uploader, self).__init__(f"DJGreen Event Uploader - {consts.__version__}")
+        apply_icon()
 
         # Redirct print output
         sys.stdout = EmittingStream(textWritten=self.write_print)
@@ -239,6 +334,10 @@ class FRC_Uploader(BaseWidget):
         self._thumbs_showprev = self._thumbs.show_preview
         self._thumbs_hide = self._thumbs.hide_date
 
+        self._filecols = ControlFileColumns(self._videos, self._thumbs)
+        self._videos.on_delete = self.__delete_file
+        self._thumbs.on_delete = self.__delete_file
+
         # Output Box
         self._output = ControlTextArea()
         self._output.readonly = True
@@ -258,10 +357,7 @@ class FRC_Uploader(BaseWidget):
                 "1:Video Info": [
                     ("_ename", "_vtype", "_mnum"),
                     "_title",
-                    (
-                        ["_videos_list", "_videos_preview", ("_videos_showprev", "_videos_hide")],
-                        ["_thumbs_list", "_thumbs_preview", ("_thumbs_showprev", "_thumbs_hide")],
-                    ),
+                    "_filecols",
                 ],
                 "2:Status Output": [
                     "_output",
@@ -430,6 +526,29 @@ class FRC_Uploader(BaseWidget):
         seconds = cached[1]
         return (utils.format_length(seconds), seconds) if seconds is not None else ("?", -1)
 
+    def __queued_names(self):
+        """(video file names, thumbnail file names) that are in the upload queue (including the one uploading now)"""
+        jobs = list(self._queueref)
+        return (
+            {os.path.basename(o.video) for o in jobs},
+            {os.path.basename(o.thumb) for o in jobs if o.thumb},
+        )
+
+    def __publish_queue(self):
+        """Tell the dashboard what is queued (it runs in this same program; skipped if it isn't there)."""
+        try:
+            import uploader_dashboard
+
+            uploader_dashboard.set_queue(
+                [
+                    {"video": os.path.basename(o.video), "thumb": os.path.basename(o.thumb) if o.thumb else "", "title": o.title}
+                    for o in list(self._queueref)
+                ],
+                consts.uploads_enabled,
+            )
+        except Exception:
+            pass
+
     def __refresh_lists(self, force=False):
         for flist in (self._videos, self._thumbs):
             try:
@@ -440,6 +559,7 @@ class FRC_Uploader(BaseWidget):
     def __refresh_list(self, flist, force):
         files = self.__scan(flist)
         hide = flist.hide_date.value
+        queued = self.__queued_names()[0 if flist.show_length else 1]
         rows = []
         for name, path, mtime, size in files:
             when = datetime.fromtimestamp(mtime)
@@ -451,8 +571,17 @@ class FRC_Uploader(BaseWidget):
                 length_item = SortItem(text, key)
                 length_item.setTextAlignment(QtCore.Qt.AlignCenter)
                 row.append(length_item)
+            if name in queued:  # greyed, struck through and tinted: already in the upload queue
+                for item in row:
+                    font = item.font()
+                    font.setStrikeOut(True)
+                    font.setItalic(True)
+                    item.setFont(font)
+                    item.setForeground(QtGui.QBrush(QtGui.QColor("#808080")))
+                    item.setBackground(QtGui.QBrush(QtGui.QColor("#fff0b8")))
+                    item.setToolTip("Queued for upload")
             rows.append(row)
-        signature = (hide, tuple(tuple(item.text() for item in row) for row in rows))
+        signature = (hide, tuple(sorted(queued)), tuple(tuple(item.text() for item in row) for row in rows))
         if signature == flist.signature and not force:
             return
         flist.signature = signature
@@ -529,6 +658,7 @@ class FRC_Uploader(BaseWidget):
     def __toggle_preview(self, flist):
         if flist.show_preview.value:
             flist.preview.show()
+            flist.apply_preview_height()
             self.__update_preview(flist)
         else:
             flist.preview.hide()
@@ -587,6 +717,7 @@ class FRC_Uploader(BaseWidget):
         self._queue.put(options)
         self._queueref.append(options)
         self._qview.resize_rows_contents()
+        self.__publish_queue()
         if not consts.uploads_enabled:
             print("Uploads are turned OFF: this video waits in the queue until uploads are turned on")
 
@@ -594,6 +725,7 @@ class FRC_Uploader(BaseWidget):
             self._mnum.value = self._mnum.value + 1
         self._videos.clear_selection()
         self._thumbs.clear_selection()
+        self.__refresh_lists(force=True)  # shows the new queue marks right away
         self.__save_form()
 
     def write_print(self, text):
@@ -622,6 +754,7 @@ class FRC_Uploader(BaseWidget):
                 utils.init(options)
                 self._qview -= 0
                 self._queueref.pop(0)
+                self.__publish_queue()
             self._queue.task_done()
 
     def __setup_uploads_menu_item(self):
@@ -646,6 +779,7 @@ class FRC_Uploader(BaseWidget):
         box.setDefaultButton(QtWidgets.QMessageBox.Cancel)
         if box.exec_() == QtWidgets.QMessageBox.Ok:
             consts.uploads_enabled = not consts.uploads_enabled
+            self.__publish_queue()
             print("Uploads are turned ON" if consts.uploads_enabled else "Uploads are turned OFF")
         action.setChecked(consts.uploads_enabled)  # undo the automatic check/uncheck if cancelled
 
@@ -785,11 +919,51 @@ class FRC_Uploader(BaseWidget):
         self._qview -= row
         self._queueref[row].ignore = True
         self._queueref.pop(row)
+        self.__publish_queue()
+        self.__refresh_lists(force=True)
+
+    # --------------------------------------------------------------- delete
+    def __delete_file(self, flist):
+        """Delete the file selected in a list (after asking). It goes to the Recycle Bin."""
+        name = flist.selected_name()
+        if not name:
+            return
+        queued = self.__queued_names()[0 if flist.show_length else 1]
+        if name in queued:
+            self.message(
+                f"{name} is in the upload queue, so it can't be deleted.\n"
+                "Wait for it to finish uploading, or cancel it first (double-click it in the queue on the Status Output tab).",
+                title="DJGreen Event Uploader",
+            )
+            return
+        path = os.path.join(self._where.value, name)
+        recycle_bin = os.name == "nt"
+        box = QtWidgets.QMessageBox(self)
+        box.setWindowTitle("Delete file")
+        box.setIcon(QtWidgets.QMessageBox.Warning)
+        box.setText(
+            f"Delete this file?\n\n{name}\n\n"
+            + ("It will be moved to the Recycle Bin." if recycle_bin else "It will be deleted permanently.")
+        )
+        box.setStandardButtons(QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No)
+        box.setDefaultButton(QtWidgets.QMessageBox.No)
+        if box.exec_() != QtWidgets.QMessageBox.Yes:
+            return
+        flist.preview.widget.clear()  # let go of the file
+        try:
+            utils.recycle(path)
+        except Exception as e:
+            self.alert(f"Could not delete {name}:\n{e}", title="Delete file")
+            return
+        print(f"Deleted {name}" + (" (moved to the Recycle Bin)" if recycle_bin else ""))
+        flist.clear_selection()
+        self.__refresh_lists(force=True)
 
 
 class YouTubeSelector(BaseWidget):
     def __init__(self):
         super(YouTubeSelector, self).__init__("YouTube Account Selector")
+        apply_icon()
         self._youtubes = ControlCombo("Accounts")
         self._ok = ControlButton("Load")
         self._new = ControlButton("New Account")

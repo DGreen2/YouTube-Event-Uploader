@@ -11,7 +11,7 @@ from pyforms_lite.gui.controls.ControlBase import ControlBase
 
 from . import utils
 
-PREVIEW_HEIGHT = 230
+PREVIEW_HEIGHT = 276  # default height of a preview panel (the divider above it can be dragged); was 230
 FRAME_HEIGHT = 480  # ffmpeg scales the extracted frame to this height (plenty for the panel, quick to decode)
 DEFAULT_POSITION = 100  # slider starts at 10.0% of the video (the first frame is often black)
 SLIDER_MAX = 1000
@@ -83,8 +83,12 @@ class PreviewWidget(QtWidgets.QWidget):
             self._debounce.timeout.connect(self._request_frame)
             self.slider.valueChanged.connect(self._slider_moved)
             self.frame_ready.connect(self._show_frame)
-        self.setFixedHeight(PREVIEW_HEIGHT)
+        self.setMinimumHeight(90)
+        self.setSizePolicy(QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Preferred)
         self.clear()
+
+    def sizeHint(self):
+        return QtCore.QSize(200, PREVIEW_HEIGHT)
 
     # ------------------------------------------------------------------ API
     def clear(self, message="Select a file to preview"):

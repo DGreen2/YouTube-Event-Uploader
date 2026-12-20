@@ -61,6 +61,8 @@ VIDEO_FORMATS = (".mp4", ".mkv", ".mov", ".avi", ".flv", ".ts", ".m4v", ".webm",
 IMAGE_FORMATS = (".jpg", ".jpeg", ".png", ".bmp", ".gif", ".webp", ".tif", ".tiff")
 
 project_folder = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+icon_file = os.path.join(project_folder, "assets", "icon.ico")  # window / taskbar icon (replace the file to change it)
+APP_ID = "DJGreen.EventUploader"  # Windows groups the taskbar button by this, so it shows our icon and not Python's
 app_folder = os.path.join(os.path.expanduser("~"), ".ytuploader")
 yt_accounts_folder = os.path.join(app_folder, "accounts")
 youtube_oauth_file = os.path.join(app_folder, "yt-oauth2-youtube.json")

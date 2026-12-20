@@ -18,6 +18,38 @@ MAX_THUMB_BYTES = 2 * 1024 * 1024  # YouTube's thumbnail size limit
 """Utility Functions"""
 
 
+def recycle(path):
+    """Move a file to the Windows Recycle Bin (so a deleted file can be brought back). Raises OSError if that
+    fails. Off Windows there is no Recycle Bin, so the file is deleted for good."""
+    if os.name != "nt":
+        os.remove(path)
+        return
+    import ctypes
+    from ctypes import wintypes
+
+    class SHFILEOPSTRUCTW(ctypes.Structure):
+        _pack_ = 1 if ctypes.sizeof(ctypes.c_void_p) == 4 else 0
+        _fields_ = [
+            ("hwnd", wintypes.HWND),
+            ("wFunc", wintypes.UINT),
+            ("pFrom", wintypes.LPCWSTR),
+            ("pTo", wintypes.LPCWSTR),
+            ("fFlags", ctypes.c_ushort),
+            ("fAnyOperationsAborted", wintypes.BOOL),
+            ("hNameMappings", ctypes.c_void_p),
+            ("lpszProgressTitle", wintypes.LPCWSTR),
+        ]
+
+    FO_DELETE, FOF_SILENT, FOF_NOCONFIRMATION, FOF_ALLOWUNDO, FOF_NOERRORUI = 3, 0x4, 0x10, 0x40, 0x400
+    op = SHFILEOPSTRUCTW()
+    op.wFunc = FO_DELETE
+    op.pFrom = os.path.abspath(path) + "\0"  # the list of paths ends with a double null
+    op.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI
+    code = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op))
+    if code != 0 or op.fAnyOperationsAborted or os.path.exists(path):
+        raise OSError(f"Windows could not move the file to the Recycle Bin (code {code}); is it still open in another program?")
+
+
 def convert_bytes(num):
     for x in consts.sizes:
         if num < 1024.0:
