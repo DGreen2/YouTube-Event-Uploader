@@ -88,12 +88,21 @@ def feed(text):
                 handle_line(line.strip())
 
 
-def _backup_current_history():
-    """Rename the history file to dashboard_history_backup_<date>_<time>.json; returns the new path (None if there
-    was nothing to keep)."""
+def backup_label(event_name):
+    """The last two words of the event name, made safe for a file name: letters and digits only, words joined by
+    underscores ("Qualifier #2" -> "Qualifier_2"). Returns "" if nothing usable is left."""
+    words = [re.sub(r"[^A-Za-z0-9]", "", w) for w in str(event_name or "").split()]
+    return "_".join([w for w in words if w][-2:])
+
+
+def _backup_current_history(label=""):
+    """Rename the history file to dashboard_history_backup_[<label>_]<date>_<time>.json; returns the new path (None
+    if there was nothing to keep)."""
     if not os.path.isfile(HISTORY_FILE):
         return None
-    base = os.path.join(HOME, "dashboard_history_backup_" + time.strftime("%Y-%m-%d_%H-%M-%S"))
+    label = re.sub(r"[^A-Za-z0-9_]", "", label or "")
+    name = "dashboard_history_backup_" + (label + "_" if label else "") + time.strftime("%Y-%m-%d_%H-%M-%S")
+    base = os.path.join(HOME, name)
     path, n = base + ".json", 1
     while os.path.exists(path):
         n += 1
@@ -102,12 +111,12 @@ def _backup_current_history():
     return path
 
 
-def clear_history():
+def clear_history(event_name=""):
     """Start the dashboard's history over: the old file is kept as a backup and a blank one is made.
     Returns the backup's path (None if there was no history file)."""
     global last_failure
     with lock:
-        backup = _backup_current_history()
+        backup = _backup_current_history(backup_label(event_name))
         history.clear()
         last_failure = None   # an old event's failure alert shouldn't greet the next event
         save_json(HISTORY_FILE, [])

@@ -883,7 +883,7 @@ class FRC_Uploader(BaseWidget):
         if box.exec_() != QtWidgets.QMessageBox.Ok:
             return
         try:
-            backup = uploader_dashboard.clear_history()
+            backup = uploader_dashboard.clear_history(self._ename_ev.value)
         except Exception as e:
             self.alert(f"Could not clear the history:\n{e}", title="Clear Dashboard History")
             return
