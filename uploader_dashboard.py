@@ -21,10 +21,7 @@ HOME = os.path.join(os.path.expanduser("~"), ".ytuploader")
 FORM_VALUES = os.path.join(HOME, "yt_form_values.json")
 TOKEN_FILE = os.path.join(HOME, "yt-oauth2-youtube.json")
 HISTORY_FILE = os.path.join(HOME, "dashboard_history.json")
-QUOTA_FILE = os.path.join(HOME, "dashboard_quota.json")
 VIDEO_EXTS = (".mp4", ".mkv", ".mov", ".avi", ".flv", ".ts", ".m4v", ".webm", ".wmv")
-UPLOAD_COST = 1700     # YouTube API units for one upload + thumbnail + playlist (default daily quota is 10,000)
-DEFAULT_QUOTA = 10000
 # Files whose names start with one of these are recordings OBS has not renamed yet (e.g. "2026-10-25 02-44-34.mp4"),
 # so the dashboard raises no warnings for them (no sound).
 IGNORE_PREFIXES = ("2026",)
@@ -69,22 +66,14 @@ def save_json(path, data):
         pass
 
 
-def quota_day():
-    # YouTube quota resets at midnight Pacific; approximate with UTC-8
-    return (datetime.datetime.utcnow() - datetime.timedelta(hours=8)).strftime("%Y-%m-%d")
+queue_state = {"items": [], "enabled": True}   # what the uploader window has queued (it tells us through set_queue)
 
 
-def quota_used():
-    q = load_json(QUOTA_FILE, {})
-    return q.get("count", 0) * UPLOAD_COST if q.get("day") == quota_day() else 0
-
-
-def add_quota():
-    q = load_json(QUOTA_FILE, {})
-    if q.get("day") != quota_day():
-        q = {"day": quota_day(), "count": 0}
-    q["count"] += 1
-    save_json(QUOTA_FILE, q)
+def set_queue(items, enabled=True):
+    """Called by the uploader whenever its upload queue (or the Uploads Enabled switch) changes.
+    items: [{"video": file name, "thumb": file name or "", "title": YouTube title}, ...] in upload order."""
+    queue_state["items"] = list(items)
+    queue_state["enabled"] = bool(enabled)
 
 
 # ---------------- reading what the uploader prints ----------------
@@ -148,8 +137,6 @@ def finish(ok, message=""):
     current.update(ok=ok, message=message, ended=now_s(), progress=1.0 if ok else current.get("progress", 0))
     history.append(current)
     save_json(HISTORY_FILE, history[-200:])
-    if ok:
-        add_quota()
     current = None
 
 
@@ -254,7 +241,7 @@ def clip_media(where, name):
     return (m["dur"], m["db"]) if m else (None, None)
 
 
-def waiting_videos(where):
+def waiting_videos(where, queued=()):
     out = []
     if not (where and os.path.isdir(where)):
         return out
@@ -268,7 +255,8 @@ def waiting_videos(where):
         sizes[f.path] = (t, st.st_size)
         dur, db = clip_media(where, f.name)
         out.append({"name": f.name, "mb": round(st.st_size / 1e6), "dur": dur, "db": db, "time": time.strftime("%H:%M:%S", time.localtime(st.st_mtime)),
-                    "writing": writing, "mtime": st.st_mtime, "ignored": f.name.startswith(IGNORE_PREFIXES)})
+                    "writing": writing, "mtime": st.st_mtime, "ignored": f.name.startswith(IGNORE_PREFIXES),
+                    "queued": f.name in queued})
     out.sort(key=lambda v: v["mtime"])
     return out
 
@@ -276,7 +264,12 @@ def waiting_videos(where):
 def snapshot():
     cfg = folders()
     where = cfg["where"]
-    waiting = waiting_videos(where)
+    items = list(queue_state["items"])
+    with lock:
+        uploading = current["file"] if current else None
+    queue = [{"n": i + 1, "video": it["video"], "thumb": it.get("thumb", ""), "title": it.get("title", ""),
+              "state": "uploading" if it["video"] == uploading else "waiting"} for i, it in enumerate(items)]
+    waiting = waiting_videos(where, {it["video"] for it in items})
     uploaded = 0
     if cfg["sendto"] and os.path.isdir(cfg["sendto"]):
         uploaded = len([f for f in os.listdir(cfg["sendto"]) if f.lower().endswith(VIDEO_EXTS)])
@@ -297,6 +290,8 @@ def snapshot():
                 "console": list(console)[-60:], "errors": recent_errors[-8:]}
     if not os.path.exists(TOKEN_FILE):
         alerts.append("Not signed in to Google (no saved sign-in): run sign_in.py.")
+    if items and not queue_state["enabled"]:
+        alerts.append(f"Uploads are turned OFF in the uploader (Queue menu > Uploads Enabled): {len(items)} queued video(s) will not upload until they are turned on.")
     if online["ok"] is False:
         alerts.append("No internet connection to Google: uploads will fail until it's back (clips stay in the folder).")
     if not where or not os.path.isdir(where):
@@ -309,13 +304,10 @@ def snapshot():
             alerts.append("No sound in: " + ", ".join(silent[:5]) + ("..." if len(silent) > 5 else ""))
     if current and current.get("db") is not None and current["db"] < SILENT_DB:
         alerts.append(f"The clip being uploaded ({current['file']}) has no sound.")
-    used = quota_used()
-    if used + UPLOAD_COST > DEFAULT_QUOTA:
-        alerts.append(f"Estimated YouTube quota used today: {used} of {DEFAULT_QUOTA}. The next upload may fail unless your quota was raised.")
     snap.update({
         "now": now_s(), "uptime_min": round((time.time() - started) / 60), "alerts": alerts, "folders": cfg, "waiting": waiting,
         "uploaded_folder": uploaded, "signed_in": os.path.exists(TOKEN_FILE), "online": online["ok"], "account": dict(account),
-        "quota": {"used": used, "limit": DEFAULT_QUOTA, "per_upload": UPLOAD_COST},
+        "queue": queue, "uploads_enabled": queue_state["enabled"],
         "disk_free_gb": round(shutil.disk_usage(where).free / 1e9, 1) if where and os.path.isdir(where) else None,
     })
     return snap
@@ -397,6 +389,8 @@ a{color:var(--busy)}pre{margin:0;max-height:260px;overflow:auto;font:12px/1.4 Co
  <div class="card"><h2>Totals</h2><div class="counts" id="counts"></div></div>
  <div class="card"><h2>Health</h2><div id="health"></div></div>
 </div>
+<h2>Queued for upload <span class="mute rcw" id="qcount"></span> <a href="#" id="rcw-queue" class="mute rcw">reset column widths</a></h2>
+<div class="tbl"><table><thead><tr><th>#</th><th>Video</th><th>Thumbnail</th><th>Title</th><th>State</th></tr></thead><tbody id="queue"></tbody></table></div>
 <h2>Waiting in the recordings folder <a href="#" id="rcw-wait" class="mute rcw">reset column widths</a></h2>
 <div class="tbl"><table><thead><tr><th>Video</th><th>Saved</th><th>Length</th><th>Sound</th><th>Size</th><th>State</th></tr></thead><tbody id="wait"></tbody></table></div>
 <h2>Uploaded this event <a href="#" id="rcw-hist" class="mute rcw">reset column widths</a></h2>
@@ -407,7 +401,7 @@ const $=id=>document.getElementById(id);
 let dismissed=new Set(),shownAlerts=[];
 try{dismissed=new Set(JSON.parse(localStorage.getItem('dismissedAlerts')||'[]'))}catch(e){}
 const saveDismissed=()=>{try{localStorage.setItem('dismissedAlerts',JSON.stringify([...dismissed]))}catch(e){}};
-const COLW={wait:[480,120,90,100,100,180],hist:[70,150,330,60,70,230,200,150]};  // default column widths in px
+const COLW={queue:[40,270,250,300,130],wait:[480,120,90,100,100,180],hist:[70,150,330,60,70,230,200,150]};  // default column widths in px
 function initGrid(table,key){
  const ths=[...table.tHead.rows[0].cells];let saved=null;
  try{saved=JSON.parse(localStorage.getItem('colw2:'+key))}catch(e){}
@@ -425,7 +419,8 @@ function initGrid(table,key){
  table.classList.add('rs');apply();
  return ()=>{COLW[key].forEach((v,j)=>w[j]=v);apply();save()};
 }
-const resets=[initGrid($('wait').closest('table'),'wait'),initGrid($('hist').closest('table'),'hist')];
+const resets=[initGrid($('wait').closest('table'),'wait'),initGrid($('hist').closest('table'),'hist'),initGrid($('queue').closest('table'),'queue')];
+$('rcw-queue').addEventListener('click',e=>{e.preventDefault();resets[2]()});
 $('rcw-wait').addEventListener('click',e=>{e.preventDefault();resets[0]()});
 $('rcw-hist').addEventListener('click',e=>{e.preventDefault();resets[1]()});
 // only touch a table body when its content changed (keeps hover tooltips alive), and give every cell its full text as a tooltip
@@ -459,11 +454,12 @@ async function tick(){
  img.style.display=src?'block':'none';
  const ok=d.history.filter(h=>h.ok).length,bad=d.history.length-ok;
  $('counts').innerHTML=`<div><b class="ok">${ok}</b><span class="small mute">uploaded</span></div><div><b class="${bad?'bad':''}">${bad}</b><span class="small mute">failed</span></div><div><b>${d.waiting.length}</b><span class="small mute">waiting</span></div>`;
- const q=d.quota,pct=Math.min(100,Math.round(q.used/q.limit*100));
  $('health').innerHTML=`<div>moved to uploaded folder: ${d.uploaded_folder}</div>
-  <div>disk free: ${d.disk_free_gb??'?'} GB</div>
-  <div>est. API quota today: ${q.used} / ${q.limit}</div><div class="bar"><i style="width:${pct}%;background:${pct>=80?'var(--bad)':'var(--busy)'}"></i></div>`;
- setHtml($('wait'),d.waiting.map(v=>`<tr><td><b>${esc(v.name)}</b></td><td>${v.time}</td><td>${dur(v.dur)}</td><td>${v.ignored?'<span class="mute">'+(v.db==null?'…':v.db.toFixed(0)+' dB')+'</span>':snd(v.db)}</td><td>${v.mb} MB</td><td>${v.writing?'<span class="warn">still recording</span>':'ready'}</td></tr>`).join('')||'<tr><td colspan="6" class="mute">nothing waiting</td></tr>');
+  <div>disk free: ${d.disk_free_gb??'?'} GB</div>`;
+ const qs=d.queue||[];
+ $('qcount').textContent=qs.length?'('+qs.length+')':'';
+ setHtml($('queue'),qs.map(q=>`<tr><td>${q.n}</td><td><b>${esc(q.video)}</b></td><td>${q.thumb?esc(q.thumb):'<span class="warn">none</span>'}</td><td>${esc(q.title)}</td><td>${q.state==='uploading'?'<span class="busy">uploading now</span>':d.uploads_enabled?'waiting':'<span class="warn">paused (uploads off)</span>'}</td></tr>`).join('')||'<tr><td colspan="5" class="mute">nothing queued</td></tr>');
+ setHtml($('wait'),d.waiting.map(v=>`<tr><td><b>${esc(v.name)}</b></td><td>${v.time}</td><td>${dur(v.dur)}</td><td>${v.ignored?'<span class="mute">'+(v.db==null?'…':v.db.toFixed(0)+' dB')+'</span>':snd(v.db)}</td><td>${v.mb} MB</td><td>${v.writing?'<span class="warn">still recording</span>':v.queued?'<span class="busy">queued</span>':'ready'}</td></tr>`).join('')||'<tr><td colspan="6" class="mute">nothing waiting</td></tr>');
  setHtml($('hist'),d.history.slice().reverse().map(h=>`<tr><td>${h.ended||''}</td><td>${esc(h.file)}</td><td>${esc(h.title)}</td><td>${h.dur==null?'':dur(h.dur)}</td><td>${h.db==null?'':snd(h.db)}</td><td>${h.thumb===true?'<span class="ok">'+(h.thumb_file?esc(h.thumb_file):'yes')+'</span>':h.thumb===false?'<span class="warn">no</span>':h.thumb_file?'<span class="warn">'+esc(h.thumb_file)+' (not confirmed)</span>':''}</td>
   <td class="${h.ok?'ok':'bad'}">${h.ok?'done'+(h.moved?' · moved':''):esc(h.message||'failed')}</td><td>${h.video_id?`<a target="_blank" href="https://youtu.be/${esc(h.video_id)}">youtu.be/${esc(h.video_id)}</a>`:''}</td></tr>`).join('')||'<tr><td colspan="8" class="mute">no uploads yet</td></tr>');
  const lg=$('log'),atEnd=lg.scrollTop+lg.clientHeight>=lg.scrollHeight-20;lg.textContent=(d.console||[]).join('\n');if(atEnd)lg.scrollTop=lg.scrollHeight;
